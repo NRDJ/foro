@@ -1,11 +1,11 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
   <h1 class="h3 mb-0"><i class="bi bi-shield-check"></i> Moderación</h1>
-  <button class="btn btn-outline-secondary btn-sm" type="button" (click)="restablecer()"><i class="bi bi-arrow-repeat"></i> Restablecer datos de demostración</button>
+  <button class="btn btn-outline-secondary btn-sm" type="button" (click)="cargar()"><i class="bi bi-arrow-repeat"></i> Actualizar</button>
 </div>
 
 <div class="row g-3 mb-4">
   <div class="col-12 col-sm-4">
-    <div class="card indicador"><div class="card-body"><span class="valor">{{ foro.baneos().length }}</span><span>Baneos vigentes</span></div></div>
+    <div class="card indicador"><div class="card-body"><span class="valor">{{ baneos().length }}</span><span>Baneos vigentes</span></div></div>
   </div>
   <div class="col-6 col-sm-4">
     <div class="card indicador"><div class="card-body"><span class="valor">{{ totalTemas() }}</span><span>Temas baneados</span></div></div>
@@ -15,15 +15,15 @@
   </div>
 </div>
 
-@if (aviso()) {
-  <div class="alert alert-info alert-dismissible" role="status">
-    {{ aviso() }} <button type="button" class="btn-close" aria-label="Cerrar" (click)="aviso.set('')"></button>
+@if (aviso(); as a) {
+  <div class="alert alert-dismissible" [class.alert-info]="a.tipo === 'info'" [class.alert-danger]="a.tipo === 'danger'" role="status">
+    {{ a.texto }} <button type="button" class="btn-close" aria-label="Cerrar" (click)="aviso.set(null)"></button>
   </div>
 }
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <label for="tipo" class="form-label mb-0">Mostrar</label>
-  <select #tipo id="tipo" class="form-select w-auto" (change)="filtro.set($any(tipo.value))">
+  <select #tipo id="tipo" class="form-select w-auto" (change)="filtrar(tipo.value)">
     <option value="">Todo</option>
     <option value="TEMA">Temas</option>
     <option value="COMENTARIO">Comentarios</option>
@@ -45,11 +45,10 @@
     </thead>
     <tbody>
       @for (b of baneos(); track b.id) {
-        @let d = foro.describir(b);
         <tr>
           <td><span class="badge" [class.text-bg-danger]="b.tipo === 'TEMA'" [class.text-bg-warning]="b.tipo === 'COMENTARIO'">{{ b.tipo }}</span></td>
           <td class="texto-corto">
-            @if (d.temaId) { <a [routerLink]="['/temas', d.temaId]">{{ d.texto }}</a> } @else { {{ d.texto }} }
+            @if (b.temaId) { <a [routerLink]="['/temas', b.temaId]">{{ b.descripcion }}</a> } @else { {{ b.descripcion }} }
             <div class="d-md-none small text-secondary">{{ b.motivo }}</div>
           </td>
           <td class="d-none d-md-table-cell">
@@ -76,7 +75,7 @@
           </td>
         </tr>
       } @empty {
-        <tr><td colspan="6" class="text-center text-secondary py-4">No hay contenido baneado.</td></tr>
+        <tr><td colspan="6" class="text-center text-secondary py-4">{{ cargando() ? 'Cargando…' : 'No hay contenido baneado.' }}</td></tr>
       }
     </tbody>
   </table>

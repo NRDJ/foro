@@ -58,11 +58,11 @@
 <div class="row g-2 mb-3">
   <div class="col-12 col-md-8">
     <label for="buscar" class="visually-hidden">Buscar usuario</label>
-    <input #b id="buscar" class="form-control" type="search" placeholder="Buscar por usuario, nombre o correo" maxlength="100" (input)="texto.set(b.value)" />
+    <input #b id="buscar" class="form-control" type="search" placeholder="Buscar por usuario, nombre o correo" maxlength="100" (input)="filtrar(b.value, r.value)" />
   </div>
   <div class="col-12 col-md-4">
     <label for="filtro-rol" class="visually-hidden">Rol</label>
-    <select #r id="filtro-rol" class="form-select" (change)="rol.set($any(r.value))">
+    <select #r id="filtro-rol" class="form-select" (change)="filtrar(b.value, r.value)">
       <option value="">Todos los roles</option>
       <option value="ADMIN">ADMIN</option>
       <option value="USUARIO">USUARIO</option>

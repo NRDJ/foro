@@ -14,9 +14,9 @@
 
         <form [formGroup]="form" (ngSubmit)="entrar()" novalidate>
           <div class="mb-3">
-            <label for="usuario" class="form-label">Usuario o correo</label>
+            <label for="usuario" class="form-label">Nombre de usuario</label>
             <input id="usuario" class="form-control" formControlName="usuario" autocomplete="username"
-                   required maxlength="120" [class.is-invalid]="form.controls.usuario.invalid && form.controls.usuario.touched" />
+                   required maxlength="50" [class.is-invalid]="form.controls.usuario.invalid && form.controls.usuario.touched" />
             <app-error-campo [control]="form.controls.usuario" />
           </div>
           <div class="mb-2">
@@ -35,7 +35,10 @@
           <div class="text-end mb-4">
             <a routerLink="/recuperar" class="small">¿Olvidaste tu contraseña?</a>
           </div>
-          <button class="btn btn-primary w-100 btn-lg" type="submit">Entrar</button>
+          <button class="btn btn-primary w-100 btn-lg" type="submit" [disabled]="enviando()">
+            @if (enviando()) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
+            Entrar
+          </button>
         </form>
 
         <p class="text-center mt-4 mb-0">¿No tienes cuenta? <a routerLink="/registro">Regístrate</a></p>

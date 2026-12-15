@@ -31,7 +31,7 @@
                 <select id="categoria" class="form-select" formControlName="categoriaId" required
                         [class.is-invalid]="form.controls.categoriaId.invalid && form.controls.categoriaId.touched">
                   <option [ngValue]="null" disabled>Selecciona una</option>
-                  @for (c of foro.categorias; track c.id) {
+                  @for (c of foro.categorias(); track c.id) {
                     <option [ngValue]="c.id">{{ c.nombre }}</option>
                   }
                 </select>
@@ -47,7 +47,7 @@
                 </div>
               </div>
               <div class="col-12 d-flex flex-wrap gap-2">
-                <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg"></i> {{ id() ? 'Guardar cambios' : 'Publicar' }}</button>
+                <button class="btn btn-primary" type="submit" [disabled]="enviando()"><i class="bi bi-check-lg"></i> {{ id() ? 'Guardar cambios' : 'Publicar' }}</button>
                 <a class="btn btn-outline-secondary" [routerLink]="id() ? ['/temas', id()] : ['/']">Cancelar</a>
               </div>
             </div>
