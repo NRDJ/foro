@@ -28,7 +28,7 @@ services:
   ms-usuarios:
     <<: *backend
     build: ./ms-usuarios
-    image: ${REGISTRO:-foro}/ms-usuarios:2.0.0
+    image: ${REGISTRO:-foro}/ms-usuarios:3.0.0
     ports:
       - "8081:8081"
     environment:
@@ -38,7 +38,7 @@ services:
   ms-foros:
     <<: *backend
     build: ./ms-foros
-    image: ${REGISTRO:-foro}/ms-foros:2.0.0
+    image: ${REGISTRO:-foro}/ms-foros:3.0.0
     ports:
       - "8082:8082"
     environment:
@@ -48,7 +48,7 @@ services:
   ms-moderacion:
     <<: *backend
     build: ./ms-moderacion
-    image: ${REGISTRO:-foro}/ms-moderacion:2.0.0
+    image: ${REGISTRO:-foro}/ms-moderacion:3.0.0
     ports:
       - "8083:8083"
     environment:
@@ -62,7 +62,7 @@ services:
 
   frontend:
     build: ./frontend
-    image: ${REGISTRO:-foro}/frontend:2.0.0
+    image: ${REGISTRO:-foro}/frontend:3.0.0
     restart: unless-stopped
     ports:
       - "4200:8080"
