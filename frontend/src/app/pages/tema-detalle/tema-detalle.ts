@@ -1,9 +1,11 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, numberAttribute, signal } from '@angular/core';
+import { Component, OnInit, inject, input, numberAttribute, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
 import { ErrorCampo } from '../../components/error-campo';
-import { Comentario, TipoContenido } from '../../models/modelos';
+import { Baneo, Comentario, TemaDetalle as Detalle, TipoContenido } from '../../models/modelos';
+import { mensajeDeError } from '../../services/errores';
 import { ForoFacade } from '../../services/foro.facade';
 import { sinSoloEspacios } from '../../validators/validadores';
 
@@ -12,7 +14,7 @@ import { sinSoloEspacios } from '../../validators/validadores';
   imports: [ReactiveFormsModule, RouterLink, DatePipe, NgTemplateOutlet, ErrorCampo],
   templateUrl: './tema-detalle.html',
 })
-export class TemaDetalle {
+export class TemaDetalle implements OnInit {
   protected readonly foro = inject(ForoFacade);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder).nonNullable;
@@ -20,11 +22,12 @@ export class TemaDetalle {
   /** Parámetro :id de la ruta (withComponentInputBinding). */
   readonly id = input(0, { transform: numberAttribute });
 
-  protected readonly tema = computed(() => this.foro.tema(this.id()));
-  protected readonly comentarios = computed(() => this.foro.comentariosDe(this.id()));
+  protected readonly detalle = signal<Detalle | null>(null);
+  protected readonly noEncontrado = signal(false);
+  protected readonly baneos = signal(new Map<string, Baneo>());
   protected readonly aviso = signal<{ tipo: 'success' | 'danger'; texto: string } | null>(null);
 
-  /** Comentario que se está editando, y contenido o comentario que se está baneando. */
+  /** Comentario que se está editando, y tema o comentario que se está baneando. */
   protected readonly editando = signal<number | null>(null);
   protected readonly baneando = signal<{ tipo: TipoContenido; id: number } | null>(null);
 
@@ -38,13 +41,36 @@ export class TemaDetalle {
     motivo: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(255), sinSoloEspacios()]],
   });
 
+  ngOnInit(): void {
+    this.cargar();
+  }
+
+  /** Trae el tema y sus comentarios desde ms-foros; un administrador recibe también lo baneado. */
+  cargar(): void {
+    this.foro.tema(this.id()).subscribe({
+      next: (d) => this.detalle.set(d),
+      error: (e) => {
+        if (e?.status === 404) this.noEncontrado.set(true);
+        else this.aviso.set({ tipo: 'danger', texto: mensajeDeError(e) });
+      },
+    });
+    if (this.foro.esAdmin()) {
+      this.foro.mapaDeBaneos().subscribe({ next: (m) => this.baneos.set(m), error: () => undefined });
+    }
+  }
+
+  baneoDe(tipo: TipoContenido, id: number): Baneo | undefined {
+    return this.baneos().get(`${tipo}-${id}`);
+  }
+
   comentar(): void {
     if (this.formComentario.invalid) {
       this.formComentario.markAllAsTouched();
       return;
     }
-    this.mostrar(this.foro.comentar(this.id(), this.formComentario.getRawValue().contenido), 'Comentario publicado.');
-    this.formComentario.reset();
+    this.ejecutar(this.foro.comentar(this.id(), this.formComentario.getRawValue().contenido), 'Comentario publicado.', () =>
+      this.formComentario.reset(),
+    );
   }
 
   editar(c: Comentario): void {
@@ -57,21 +83,23 @@ export class TemaDetalle {
       this.formEdicion.markAllAsTouched();
       return;
     }
-    this.mostrar(this.foro.editarComentario(c, this.formEdicion.getRawValue().contenido), 'Comentario actualizado.');
-    this.editando.set(null);
+    this.ejecutar(this.foro.editarComentario(c.id, this.formEdicion.getRawValue().contenido), 'Comentario actualizado.', () =>
+      this.editando.set(null),
+    );
   }
 
   eliminarComentario(c: Comentario): void {
     if (confirm('¿Eliminar este comentario?')) {
-      this.mostrar(this.foro.eliminarComentario(c), 'Comentario eliminado.');
+      this.ejecutar(this.foro.eliminarComentario(c.id), 'Comentario eliminado.');
     }
   }
 
   eliminarTema(): void {
     if (!confirm('¿Eliminar este tema y todos sus comentarios?')) return;
-    const r = this.foro.eliminarTema(this.id());
-    if (r.ok) this.router.navigateByUrl('/');
-    else this.mostrar(r, '');
+    this.foro.eliminarTema(this.id()).subscribe({
+      next: () => this.router.navigateByUrl('/'),
+      error: (e) => this.aviso.set({ tipo: 'danger', texto: mensajeDeError(e) }),
+    });
   }
 
   abrirBaneo(tipo: TipoContenido, id: number): void {
@@ -80,23 +108,33 @@ export class TemaDetalle {
   }
 
   confirmarBaneo(): void {
-    const objetivo = this.baneando();
-    if (!objetivo) return;
+    const objetivo = this.baneando()!;
     if (this.formBaneo.invalid) {
       this.formBaneo.markAllAsTouched();
       return;
     }
     const texto = objetivo.tipo === 'TEMA' ? 'Tema baneado: ya no lo ven los demás usuarios.' : 'Comentario baneado.';
-    this.mostrar(this.foro.banear(objetivo.tipo, objetivo.id, this.formBaneo.getRawValue().motivo), texto);
-    this.baneando.set(null);
+    this.ejecutar(this.foro.banear(objetivo.tipo, objetivo.id, this.formBaneo.getRawValue().motivo), texto, () =>
+      this.baneando.set(null),
+    );
   }
 
   restaurar(tipo: TipoContenido, id: number): void {
-    const baneo = this.foro.baneoDe(tipo, id);
-    if (baneo) this.mostrar(this.foro.revertirBaneo(baneo), 'Contenido restaurado: vuelve a ser visible.');
+    const baneo = this.baneoDe(tipo, id);
+    if (baneo) {
+      this.ejecutar(this.foro.revertirBaneo(baneo.id), 'Contenido restaurado: vuelve a ser visible.');
+    }
   }
 
-  private mostrar(r: { ok: true } | { ok: false; error: string }, exito: string): void {
-    this.aviso.set(r.ok ? { tipo: 'success', texto: exito } : { tipo: 'danger', texto: r.error });
+  /** Ejecuta una acción contra la API, muestra el resultado y vuelve a cargar el tema. */
+  private ejecutar(accion: Observable<unknown>, exito: string, despues?: () => void): void {
+    accion.subscribe({
+      next: () => {
+        this.aviso.set({ tipo: 'success', texto: exito });
+        despues?.();
+        this.cargar();
+      },
+      error: (e) => this.aviso.set({ tipo: 'danger', texto: mensajeDeError(e) }),
+    });
   }
 }

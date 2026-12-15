@@ -2,6 +2,7 @@ import { Component, OnInit, inject, input, numberAttribute, signal } from '@angu
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ErrorCampo } from '../../components/error-campo';
+import { mensajeDeError } from '../../services/errores';
 import { ForoFacade } from '../../services/foro.facade';
 import { sinSoloEspacios } from '../../validators/validadores';
 
@@ -19,6 +20,7 @@ export class TemaForm implements OnInit {
   /** Parámetro :id; vale 0 al crear un tema nuevo. */
   readonly id = input(0, { transform: numberAttribute });
   protected readonly error = signal('');
+  protected readonly enviando = signal(false);
   protected readonly noEncontrado = signal(false);
 
   protected readonly form = inject(FormBuilder).group({
@@ -28,16 +30,21 @@ export class TemaForm implements OnInit {
   });
 
   ngOnInit(): void {
+    this.foro.cargarCategorias().subscribe({ error: (e) => this.error.set(mensajeDeError(e)) });
     if (this.id()) {
-      const tema = this.foro.tema(this.id());
-      if (!tema || !this.foro.puedeGestionar(tema.autorId)) {
-        this.noEncontrado.set(true);
-        return;
-      }
-      this.form.setValue({ titulo: tema.titulo, categoriaId: tema.categoriaId, contenido: tema.contenido });
+      this.foro.tema(this.id()).subscribe({
+        next: ({ tema }) => {
+          if (!this.foro.puedeGestionar(tema.autorId)) {
+            this.noEncontrado.set(true);
+            return;
+          }
+          this.form.setValue({ titulo: tema.titulo, categoriaId: tema.categoriaId, contenido: tema.contenido });
+        },
+        error: () => this.noEncontrado.set(true),
+      });
     } else {
       const categoria = Number(this.ruta.snapshot.queryParamMap.get('categoria'));
-      if (this.foro.categorias.some((c) => c.id === categoria)) this.form.controls.categoriaId.setValue(categoria);
+      if (categoria > 0) this.form.controls.categoriaId.setValue(categoria);
     }
   }
 
@@ -48,15 +55,15 @@ export class TemaForm implements OnInit {
       return;
     }
     const v = this.form.getRawValue();
-    const datos = { titulo: v.titulo!, contenido: v.contenido!, categoriaId: Number(v.categoriaId) };
-    if (this.id()) {
-      const r = this.foro.editarTema(this.id(), datos);
-      if (!r.ok) return this.error.set(r.error);
-      this.router.navigate(['/temas', this.id()]);
-    } else {
-      const r = this.foro.publicarTema(datos);
-      if (!r.ok) return this.error.set(r.error);
-      this.router.navigate(['/temas', r.id]);
-    }
+    const datos = { titulo: v.titulo!.trim(), contenido: v.contenido!.trim(), categoriaId: Number(v.categoriaId) };
+    const peticion = this.id() ? this.foro.editarTema(this.id(), datos) : this.foro.publicarTema(datos);
+    this.enviando.set(true);
+    peticion.subscribe({
+      next: (tema) => this.router.navigate(['/temas', tema.id]),
+      error: (e) => {
+        this.error.set(mensajeDeError(e));
+        this.enviando.set(false);
+      },
+    });
   }
 }

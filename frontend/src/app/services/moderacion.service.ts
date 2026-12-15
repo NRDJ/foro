@@ -1,38 +1,29 @@
-import { Injectable } from '@angular/core';
-import { BANEOS_INICIALES } from '../data/datos-iniciales';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { environment } from '../../environments/environment';
 import { Baneo, TipoContenido } from '../models/modelos';
-import { Coleccion } from './coleccion';
 
-/** Registro de baneos (equivale a ms-moderacion). Singleton por providedIn 'root'. */
+/** Baneos de ms-moderacion (solo ADMIN). */
 @Injectable({ providedIn: 'root' })
 export class ModeracionService {
-  readonly baneos = new Coleccion<Baneo>('agora.baneos', BANEOS_INICIALES);
+  private readonly http = inject(HttpClient);
+  private readonly api = `${environment.apiModeracion}/baneos`;
 
-  buscarPorContenido(tipo: TipoContenido, contenidoId: number): Baneo | undefined {
-    return this.baneos.valor.find((b) => b.tipo === tipo && b.contenidoId === contenidoId);
+  listar(tipo: TipoContenido | '' = ''): Observable<Baneo[]> {
+    const params = tipo ? new HttpParams().set('tipo', tipo) : undefined;
+    return this.http.get<Baneo[]>(this.api, { params });
   }
 
-  registrar(tipo: TipoContenido, contenidoId: number, motivo: string, moderador: string): void {
-    this.baneos.agregar({
-      id: this.baneos.siguienteId(),
-      tipo,
-      contenidoId,
-      motivo: motivo.trim(),
-      moderadorUsername: moderador,
-      fechaCreacion: new Date().toISOString(),
-    });
+  banear(tipo: TipoContenido, contenidoId: number, motivo: string): Observable<Baneo> {
+    return this.http.post<Baneo>(this.api, { tipo, contenidoId, motivo: motivo.trim() });
   }
 
-  actualizarMotivo(id: number, motivo: string, moderador: string): void {
-    this.baneos.actualizar(id, { motivo: motivo.trim(), moderadorUsername: moderador });
+  actualizarMotivo(id: number, motivo: string): Observable<Baneo> {
+    return this.http.put<Baneo>(`${this.api}/${id}`, { motivo: motivo.trim() });
   }
 
-  eliminar(id: number): void {
-    this.baneos.eliminarDonde((b) => b.id === id);
-  }
-
-  /** Al eliminar un tema o comentario, su baneo deja de tener sentido. */
-  eliminarDeContenido(tipo: TipoContenido, ids: number[]): void {
-    this.baneos.eliminarDonde((b) => b.tipo === tipo && ids.includes(b.contenidoId));
+  revertir(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/${id}`);
   }
 }

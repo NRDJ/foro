@@ -1,62 +1,85 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ErrorCampo } from '../../components/error-campo';
-import { Baneo, TipoContenido } from '../../models/modelos';
+import { BaneoDetallado, TipoContenido } from '../../models/modelos';
+import { mensajeDeError } from '../../services/errores';
 import { ForoFacade } from '../../services/foro.facade';
 import { sinSoloEspacios } from '../../validators/validadores';
 
-/** Panel del administrador: baneos vigentes (equivale a ms-moderacion). */
+/** Panel del administrador: baneos vigentes en ms-moderacion. */
 @Component({
   selector: 'app-admin-moderacion',
   imports: [ReactiveFormsModule, RouterLink, DatePipe, ErrorCampo],
   templateUrl: './admin-moderacion.html',
 })
-export class AdminModeracion {
+export class AdminModeracion implements OnInit {
   protected readonly foro = inject(ForoFacade);
   protected readonly filtro = signal<TipoContenido | ''>('');
+  protected readonly baneos = signal<BaneoDetallado[]>([]);
+  protected readonly cargando = signal(false);
   protected readonly editando = signal<number | null>(null);
-  protected readonly aviso = signal('');
+  protected readonly aviso = signal<{ tipo: 'info' | 'danger'; texto: string } | null>(null);
 
-  protected readonly baneos = computed(() => {
-    const tipo = this.filtro();
-    return this.foro.baneos()
-      .filter((b) => !tipo || b.tipo === tipo)
-      .sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion));
-  });
-  protected readonly totalTemas = computed(() => this.foro.baneos().filter((b) => b.tipo === 'TEMA').length);
-  protected readonly totalComentarios = computed(() => this.foro.baneos().filter((b) => b.tipo === 'COMENTARIO').length);
+  protected readonly totalTemas = computed(() => this.baneos().filter((b) => b.tipo === 'TEMA').length);
+  protected readonly totalComentarios = computed(() => this.baneos().filter((b) => b.tipo === 'COMENTARIO').length);
 
   protected readonly formMotivo = inject(FormBuilder).nonNullable.group({
     motivo: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(255), sinSoloEspacios()]],
   });
 
-  editar(b: Baneo): void {
+  ngOnInit(): void {
+    this.cargar();
+  }
+
+  filtrar(tipo: string): void {
+    this.filtro.set(tipo as TipoContenido | '');
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.cargando.set(true);
+    this.foro.baneosDetallados(this.filtro()).subscribe({
+      next: (lista) => {
+        this.baneos.set(lista);
+        this.cargando.set(false);
+      },
+      error: (e) => {
+        this.aviso.set({ tipo: 'danger', texto: mensajeDeError(e) });
+        this.cargando.set(false);
+      },
+    });
+  }
+
+  editar(b: BaneoDetallado): void {
     this.editando.set(b.id);
     this.formMotivo.setValue({ motivo: b.motivo });
   }
 
-  guardar(b: Baneo): void {
+  guardar(b: BaneoDetallado): void {
     if (this.formMotivo.invalid) {
       this.formMotivo.markAllAsTouched();
       return;
     }
-    const r = this.foro.actualizarMotivo(b, this.formMotivo.getRawValue().motivo);
-    this.aviso.set(r.ok ? 'Motivo actualizado.' : r.error);
-    this.editando.set(null);
+    this.foro.actualizarMotivo(b.id, this.formMotivo.getRawValue().motivo).subscribe({
+      next: () => {
+        this.aviso.set({ tipo: 'info', texto: 'Motivo actualizado.' });
+        this.editando.set(null);
+        this.cargar();
+      },
+      error: (e) => this.aviso.set({ tipo: 'danger', texto: mensajeDeError(e) }),
+    });
   }
 
-  revertir(b: Baneo): void {
+  revertir(b: BaneoDetallado): void {
     if (!confirm('¿Revertir el baneo? El contenido volverá a ser visible para todos.')) return;
-    const r = this.foro.revertirBaneo(b);
-    this.aviso.set(r.ok ? 'Baneo revertido: el contenido es visible otra vez.' : r.error);
-  }
-
-  restablecer(): void {
-    if (confirm('¿Restablecer todos los datos de demostración? Se pierden los cambios hechos en el navegador.')) {
-      this.foro.restablecerDatos();
-      this.aviso.set('Datos de demostración restablecidos.');
-    }
+    this.foro.revertirBaneo(b.id).subscribe({
+      next: () => {
+        this.aviso.set({ tipo: 'info', texto: 'Baneo revertido: el contenido es visible otra vez.' });
+        this.cargar();
+      },
+      error: (e) => this.aviso.set({ tipo: 'danger', texto: mensajeDeError(e) }),
+    });
   }
 }

@@ -4,9 +4,13 @@ import { RouterLink } from '@angular/router';
 import { ErrorCampo } from '../../components/error-campo';
 import { RequisitosPassword } from '../../components/requisitos-password';
 import { AuthService } from '../../services/auth.service';
+import { mensajeDeError } from '../../services/errores';
 import { PASSWORD_MAX, PASSWORD_MIN, PATRON_EMAIL, coinciden, passwordSegura } from '../../validators/validadores';
 
-/** Recuperación en dos pasos. Sin servidor de correo, el código se muestra en pantalla (simulado). */
+/**
+ * Recuperación en dos pasos contra ms-usuarios: pedir el código y restablecer la contraseña.
+ * Sin servidor de correo, ms-usuarios devuelve el código para mostrarlo como "correo simulado".
+ */
 @Component({
   selector: 'app-recuperar',
   imports: [ReactiveFormsModule, RouterLink, ErrorCampo, RequisitosPassword],
@@ -18,6 +22,8 @@ export class Recuperar {
 
   protected readonly paso = signal<1 | 2 | 3>(1);
   protected readonly error = signal('');
+  protected readonly enviando = signal(false);
+  protected readonly mensaje = signal('');
   protected readonly codigoSimulado = signal('');
 
   protected readonly formCorreo = this.fb.group({
@@ -39,13 +45,16 @@ export class Recuperar {
       this.formCorreo.markAllAsTouched();
       return;
     }
-    const r = this.auth.solicitarRecuperacion(this.formCorreo.getRawValue().email);
-    if (!r.ok) {
-      this.error.set(r.error);
-      return;
-    }
-    this.codigoSimulado.set(r.codigo);
-    this.paso.set(2);
+    this.enviando.set(true);
+    this.auth.solicitarRecuperacion(this.formCorreo.getRawValue().email).subscribe({
+      next: (r) => {
+        this.mensaje.set(r.mensaje);
+        this.codigoSimulado.set(r.codigoSimulado ?? '');
+        this.enviando.set(false);
+        this.paso.set(2);
+      },
+      error: (e) => this.fallo(e),
+    });
   }
 
   cambiarClave(): void {
@@ -55,11 +64,18 @@ export class Recuperar {
       return;
     }
     const { codigo, password } = this.formClave.getRawValue();
-    const r = this.auth.restablecerPassword(this.formCorreo.getRawValue().email, codigo, password);
-    if (!r.ok) {
-      this.error.set(r.error);
-      return;
-    }
-    this.paso.set(3);
+    this.enviando.set(true);
+    this.auth.restablecer(this.formCorreo.getRawValue().email, codigo, password).subscribe({
+      next: () => {
+        this.enviando.set(false);
+        this.paso.set(3);
+      },
+      error: (e) => this.fallo(e),
+    });
+  }
+
+  private fallo(e: unknown): void {
+    this.error.set(mensajeDeError(e));
+    this.enviando.set(false);
   }
 }
