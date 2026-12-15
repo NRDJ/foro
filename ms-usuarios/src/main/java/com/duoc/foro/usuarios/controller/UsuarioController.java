@@ -1,5 +1,6 @@
 package com.duoc.foro.usuarios.controller;
 
+import com.duoc.foro.usuarios.dto.CambioClaveRequest;
 import com.duoc.foro.usuarios.dto.UsuarioCreateRequest;
 import com.duoc.foro.usuarios.dto.UsuarioResponse;
 import com.duoc.foro.usuarios.dto.UsuarioUpdateRequest;
@@ -54,6 +55,14 @@ public class UsuarioController {
     public UsuarioResponse actualizar(@PathVariable Long id, @Valid @RequestBody UsuarioUpdateRequest request,
                                       @AuthenticationPrincipal Jwt jwt) {
         return service.actualizar(id, request, UsuarioActual.desde(jwt));
+    }
+
+    /** Cambio de contraseña desde el perfil: exige la contraseña actual. */
+    @PutMapping("/{id}/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cambiarClave(@PathVariable Long id, @Valid @RequestBody CambioClaveRequest request,
+                             @AuthenticationPrincipal Jwt jwt) {
+        service.cambiarClave(id, request, UsuarioActual.desde(jwt));
     }
 
     @DeleteMapping("/{id}")

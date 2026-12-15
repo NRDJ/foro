@@ -1,8 +1,12 @@
 package com.duoc.foro.usuarios.service;
 
+import com.duoc.foro.usuarios.dto.CambioClaveRequest;
 import com.duoc.foro.usuarios.dto.LoginRequest;
 import com.duoc.foro.usuarios.dto.LoginResponse;
+import com.duoc.foro.usuarios.dto.RecuperacionRequest;
+import com.duoc.foro.usuarios.dto.RecuperacionResponse;
 import com.duoc.foro.usuarios.dto.RegistroRequest;
+import com.duoc.foro.usuarios.dto.RestablecerRequest;
 import com.duoc.foro.usuarios.dto.UsuarioCreateRequest;
 import com.duoc.foro.usuarios.dto.UsuarioResponse;
 import com.duoc.foro.usuarios.dto.UsuarioUpdateRequest;
@@ -26,4 +30,10 @@ public interface UsuarioService {
     UsuarioResponse actualizar(Long id, UsuarioUpdateRequest request, UsuarioActual actual);
 
     void eliminar(Long id, UsuarioActual actual);
+
+    RecuperacionResponse solicitarRecuperacion(RecuperacionRequest request);
+
+    void restablecer(RestablecerRequest request);
+
+    void cambiarClave(Long id, CambioClaveRequest request, UsuarioActual actual);
 }

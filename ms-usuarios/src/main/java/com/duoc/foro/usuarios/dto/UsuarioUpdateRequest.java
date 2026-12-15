@@ -3,6 +3,7 @@ package com.duoc.foro.usuarios.dto;
 import com.duoc.foro.usuarios.model.Rol;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /** El nombre de usuario no se modifica. Password y rol son opcionales: si no vienen, se conservan. */
@@ -16,7 +17,8 @@ public record UsuarioUpdateRequest(
         @Size(max = 100, message = "El nombre no puede superar los 100 caracteres")
         String nombre,
 
-        @Size(min = 8, max = 72, message = "La contraseña debe tener entre 8 y 72 caracteres")
+        @Size(min = ReglasClave.MINIMO, max = ReglasClave.MAXIMO, message = ReglasClave.MENSAJE_LARGO)
+        @Pattern(regexp = ReglasClave.PATRON, message = ReglasClave.MENSAJE_PATRON)
         String password,
 
         Rol rol) {

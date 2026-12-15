@@ -396,7 +396,7 @@
                 "exec": [
                   "pm.test('Responde 400', () => pm.response.to.have.status(400));",
                   "pm.test('Responde JSON', () => pm.response.to.be.json);",
-                  "pm.test('Detalla los 4 errores', () => pm.expect(pm.response.json().detalles).to.have.lengthOf(4));"
+                  "pm.test('Detalla los 5 errores', () => pm.expect(pm.response.json().detalles).to.have.lengthOf(5));"
                 ]
               }
             }

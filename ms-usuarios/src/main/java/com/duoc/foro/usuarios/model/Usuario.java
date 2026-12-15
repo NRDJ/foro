@@ -45,6 +45,16 @@ public class Usuario {
     @Column(name = "ROL", nullable = false, length = 20)
     private Rol rol;
 
+    /** Hash BCrypt del código de recuperación vigente; null si no hay una recuperación en curso. */
+    @Column(name = "RECUPERACION_HASH", length = 100)
+    private String recuperacionHash;
+
+    @Column(name = "RECUPERACION_EXPIRA")
+    private LocalDateTime recuperacionExpira;
+
+    @Column(name = "RECUPERACION_INTENTOS", nullable = false)
+    private int recuperacionIntentos;
+
     @Column(name = "FECHA_CREACION", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 
