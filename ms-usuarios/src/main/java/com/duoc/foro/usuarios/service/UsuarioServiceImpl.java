@@ -1,8 +1,12 @@
 package com.duoc.foro.usuarios.service;
 
+import com.duoc.foro.usuarios.dto.CambioClaveRequest;
 import com.duoc.foro.usuarios.dto.LoginRequest;
 import com.duoc.foro.usuarios.dto.LoginResponse;
+import com.duoc.foro.usuarios.dto.RecuperacionRequest;
+import com.duoc.foro.usuarios.dto.RecuperacionResponse;
 import com.duoc.foro.usuarios.dto.RegistroRequest;
+import com.duoc.foro.usuarios.dto.RestablecerRequest;
 import com.duoc.foro.usuarios.dto.UsuarioCreateRequest;
 import com.duoc.foro.usuarios.dto.UsuarioResponse;
 import com.duoc.foro.usuarios.dto.UsuarioUpdateRequest;
@@ -17,12 +21,14 @@ import com.duoc.foro.usuarios.security.TokenService;
 import com.duoc.foro.usuarios.security.UsuarioActual;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 
@@ -34,6 +40,14 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final UsuarioRepository repository;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final SecureRandom aleatorio = new SecureRandom();
+
+    private static final int MINUTOS_CODIGO = 15;
+    private static final int MAX_INTENTOS = 5;
+    private static final String CODIGO_INVALIDO = "El código no es válido o ya expiró";
+
+    @Value("${app.recuperacion.mostrar-codigo:false}")
+    private boolean mostrarCodigo;
 
     @Override
     @Transactional
@@ -113,6 +127,72 @@ public class UsuarioServiceImpl implements UsuarioService {
         log.info("Usuario {} eliminado por {}", usuario.getUsername(), actual.username());
     }
 
+    @Override
+    @Transactional
+    public RecuperacionResponse solicitarRecuperacion(RecuperacionRequest r) {
+        String codigo = null;
+        var usuario = repository.findByEmail(normalizar(r.email()));
+        if (usuario.isPresent()) {
+            codigo = String.format("%06d", aleatorio.nextInt(1_000_000));
+            Usuario u = usuario.get();
+            u.setRecuperacionHash(passwordEncoder.encode(codigo));
+            u.setRecuperacionExpira(LocalDateTime.now().plusMinutes(MINUTOS_CODIGO));
+            u.setRecuperacionIntentos(0);
+            repository.saveAndFlush(u);
+            log.info("Código de recuperación generado para {}", u.getUsername());
+        } else {
+            log.info("Recuperación solicitada para un correo no registrado");
+        }
+        // Sin servidor de correo: en desarrollo el código se devuelve para mostrarlo como "correo simulado".
+        return new RecuperacionResponse("Si el correo está registrado, se envió un código de verificación válido por "
+                + MINUTOS_CODIGO + " minutos.", mostrarCodigo ? codigo : null);
+    }
+
+    @Override
+    @Transactional(noRollbackFor = SolicitudInvalidaException.class)
+    public void restablecer(RestablecerRequest r) {
+        Usuario usuario = repository.findByEmail(normalizar(r.email()))
+                .filter(u -> u.getRecuperacionHash() != null && u.getRecuperacionExpira().isAfter(LocalDateTime.now()))
+                .orElseThrow(() -> new SolicitudInvalidaException(CODIGO_INVALIDO));
+        if (!passwordEncoder.matches(r.codigo(), usuario.getRecuperacionHash())) {
+            // Tras varios intentos fallidos el código se anula, para impedir probar los 6 dígitos por fuerza bruta.
+            usuario.setRecuperacionIntentos(usuario.getRecuperacionIntentos() + 1);
+            if (usuario.getRecuperacionIntentos() >= MAX_INTENTOS) {
+                limpiarRecuperacion(usuario);
+            }
+            repository.saveAndFlush(usuario);
+            throw new SolicitudInvalidaException(CODIGO_INVALIDO);
+        }
+        usuario.setPasswordHash(passwordEncoder.encode(r.nueva()));
+        limpiarRecuperacion(usuario);
+        repository.saveAndFlush(usuario);
+        log.info("Contraseña restablecida para {}", usuario.getUsername());
+    }
+
+    @Override
+    @Transactional
+    public void cambiarClave(Long id, CambioClaveRequest r, UsuarioActual actual) {
+        if (!actual.id().equals(id)) {
+            throw new AccessDeniedException("Solo puede cambiar la contraseña de su propia cuenta");
+        }
+        Usuario usuario = buscarPorId(id);
+        if (!passwordEncoder.matches(r.actual(), usuario.getPasswordHash())) {
+            throw new SolicitudInvalidaException("La contraseña actual no es correcta");
+        }
+        if (r.actual().equals(r.nueva())) {
+            throw new SolicitudInvalidaException("La nueva contraseña debe ser distinta de la actual");
+        }
+        usuario.setPasswordHash(passwordEncoder.encode(r.nueva()));
+        repository.saveAndFlush(usuario);
+        log.info("Contraseña cambiada por {}", usuario.getUsername());
+    }
+
+    private void limpiarRecuperacion(Usuario usuario) {
+        usuario.setRecuperacionHash(null);
+        usuario.setRecuperacionExpira(null);
+        usuario.setRecuperacionIntentos(0);
+    }
+
     private UsuarioResponse guardarNuevo(String username, String email, String password, String nombre, Rol rol) {
         String usernameNormalizado = normalizar(username);
         String emailNormalizado = normalizar(email);
@@ -135,11 +215,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         return UsuarioResponse.desde(guardado);
     }
 
-    /** BCrypt admite hasta 72 bytes; una clave con acentos o emojis puede superarlos con menos de 72 caracteres. */
+    /** Las DTO limitan la clave a 20 caracteres, bajo el máximo de 72 bytes de BCrypt. */
     private String codificarClave(String clave) {
-        if (clave.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new SolicitudInvalidaException("La contraseña es demasiado larga");
-        }
         return passwordEncoder.encode(clave);
     }
 
