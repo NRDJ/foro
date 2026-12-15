@@ -83,6 +83,6 @@ export class BarraNavegacion {
   salir(): void {
     this.auth.logout();
     this.cerrar();
-    this.router.navigateByUrl('/login');
+    void this.router.navigateByUrl('/login');
   }
 }

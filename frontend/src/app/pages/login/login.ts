@@ -35,7 +35,7 @@ export class Login {
       next: () => {
         const volver = this.ruta.snapshot.queryParamMap.get('volver');
         // Solo rutas internas: evita redirigir a otro sitio.
-        this.router.navigateByUrl(volver?.startsWith('/') && !volver.startsWith('//') ? volver : '/');
+        void this.router.navigateByUrl(volver?.startsWith('/') && !volver.startsWith('//') ? volver : '/');
       },
       error: (e) => {
         this.error.set(mensajeDeError(e));
