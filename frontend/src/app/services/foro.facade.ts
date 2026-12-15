@@ -1,71 +1,51 @@
-import { Injectable, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { Baneo, Comentario, Resultado, Tema, TipoContenido } from '../models/modelos';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { visualDe } from '../data/categorias-visuales';
+import {
+  Baneo, BaneoDetallado, Categoria, Comentario, DatosTema, FiltroTemas, Pagina, Rol, Tema, TemaDetalle, TipoContenido,
+  Usuario, VisualCategoria,
+} from '../models/modelos';
 import { AuthService } from './auth.service';
 import { ForoService } from './foro.service';
 import { ModeracionService } from './moderacion.service';
-
-export interface FiltroTemas {
-  texto?: string;
-  categoriaId?: number | null;
-  autorId?: number | null;
-}
+import { UsuariosService } from './usuarios.service';
 
 /**
- * Patrón Facade: los componentes solo conocen esta clase. Por dentro coordina AuthService
- * (quién es el usuario y su rol), ForoService (temas y comentarios) y ModeracionService
- * (baneos), y aplica las mismas reglas de permisos que los microservicios.
+ * Patrón Facade: los componentes solo conocen esta clase. Por dentro coordina los servicios que
+ * hablan con ms-usuarios, ms-foros y ms-moderacion, y reúne en un solo lugar la lógica de la vista
+ * (permisos, categorías en caché, texto de los baneos).
  */
 @Injectable({ providedIn: 'root' })
 export class ForoFacade {
   private readonly auth = inject(AuthService);
   private readonly foro = inject(ForoService);
   private readonly moderacion = inject(ModeracionService);
+  private readonly usuarios = inject(UsuariosService);
 
-  readonly categorias = this.foro.categorias;
   readonly usuario = this.auth.actual;
   readonly esAdmin = this.auth.esAdmin;
 
-  // Observer: cada lista se convierte en signal y la vista se actualiza al cambiar.
-  private readonly temas = toSignal(this.foro.temas.cambios$, { requireSync: true });
-  private readonly comentarios = toSignal(this.foro.comentarios.cambios$, { requireSync: true });
-  readonly baneos = toSignal(this.moderacion.baneos.cambios$, { requireSync: true });
+  /** Patrón Observer: la lista de categorías se carga una vez y todas las vistas la leen como signal. */
+  readonly categorias = signal<Categoria[]>([]);
 
-  // ---- Consultas ----
+  // ---- Categorías ----
 
-  /** Búsqueda pública: solo temas visibles, más recientes primero. */
-  buscarTemas(filtro: FiltroTemas = {}): Tema[] {
-    const texto = (filtro.texto ?? '').trim().toLowerCase();
-    return this.temas()
-      .filter((t) => t.estado === 'VISIBLE')
-      .filter((t) => !filtro.categoriaId || t.categoriaId === filtro.categoriaId)
-      .filter((t) => !filtro.autorId || t.autorId === filtro.autorId)
-      .filter((t) => !texto || t.titulo.toLowerCase().includes(texto) || t.contenido.toLowerCase().includes(texto))
-      .sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion) || b.id - a.id);
+  cargarCategorias(): Observable<Categoria[]> {
+    return this.foro.categorias().pipe(tap((lista) => this.categorias.set(lista)));
   }
 
-  /** Un tema baneado no existe para el resto; el administrador lo sigue viendo. */
-  tema(id: number): Tema | undefined {
-    const tema = this.temas().find((t) => t.id === id);
-    return tema && (tema.estado === 'VISIBLE' || this.esAdmin()) ? tema : undefined;
+  visual(categoriaId: number): VisualCategoria {
+    return visualDe(categoriaId);
   }
 
-  comentariosDe(temaId: number): Comentario[] {
-    return this.comentarios()
-      .filter((c) => c.temaId === temaId && (c.estado === 'VISIBLE' || this.esAdmin()))
-      .sort((a, b) => a.fechaCreacion.localeCompare(b.fechaCreacion) || a.id - b.id);
+  // ---- Temas y comentarios ----
+
+  buscarTemas(filtro: FiltroTemas, pagina = 0, tamano = 6): Observable<Pagina<Tema>> {
+    return this.foro.buscarTemas(filtro, pagina, tamano);
   }
 
-  totalComentarios(temaId: number): number {
-    return this.comentarios().filter((c) => c.temaId === temaId && c.estado === 'VISIBLE').length;
-  }
-
-  totalTemas(categoriaId: number): number {
-    return this.temas().filter((t) => t.categoriaId === categoriaId && t.estado === 'VISIBLE').length;
-  }
-
-  nombreCategoria(id: number): string {
-    return this.foro.categoria(id)?.nombre ?? 'Sin categoría';
+  tema(id: number): Observable<TemaDetalle> {
+    return this.foro.tema(id);
   }
 
   /** El autor o un administrador pueden modificar y eliminar. */
@@ -74,105 +54,100 @@ export class ForoFacade {
     return !!yo && (yo.rol === 'ADMIN' || yo.id === autorId);
   }
 
-  // ---- Publicar y comentar ----
-
-  publicarTema(datos: { titulo: string; contenido: string; categoriaId: number }): Resultado & { id?: number } {
-    const yo = this.usuario();
-    if (!yo) return { ok: false, error: 'Debe iniciar sesión para publicar' };
-    if (!this.foro.categoria(datos.categoriaId)) return { ok: false, error: 'La categoría no existe' };
-    return { ok: true, id: this.foro.publicarTema(datos, yo).id };
+  publicarTema(datos: DatosTema): Observable<Tema> {
+    return this.foro.publicarTema(datos).pipe(tap(() => this.refrescarCategorias()));
   }
 
-  editarTema(id: number, datos: { titulo: string; contenido: string; categoriaId: number }): Resultado {
-    const tema = this.tema(id);
-    if (!tema) return { ok: false, error: 'El tema no existe' };
-    if (!this.puedeGestionar(tema.autorId)) return { ok: false, error: 'Solo el autor o un administrador puede editarlo' };
-    this.foro.editarTema(id, datos);
-    return { ok: true };
+  editarTema(id: number, datos: DatosTema): Observable<Tema> {
+    return this.foro.editarTema(id, datos).pipe(tap(() => this.refrescarCategorias()));
   }
 
-  eliminarTema(id: number): Resultado {
-    const tema = this.tema(id);
-    if (!tema) return { ok: false, error: 'El tema no existe' };
-    if (!this.puedeGestionar(tema.autorId)) return { ok: false, error: 'Solo el autor o un administrador puede eliminarlo' };
-    const idsComentarios = this.comentarios().filter((c) => c.temaId === id).map((c) => c.id);
-    this.moderacion.eliminarDeContenido('TEMA', [id]);
-    this.moderacion.eliminarDeContenido('COMENTARIO', idsComentarios);
-    this.foro.eliminarTema(id);
-    return { ok: true };
+  eliminarTema(id: number): Observable<void> {
+    return this.foro.eliminarTema(id).pipe(tap(() => this.refrescarCategorias()));
   }
 
-  comentar(temaId: number, contenido: string): Resultado {
-    const yo = this.usuario();
-    if (!yo) return { ok: false, error: 'Debe iniciar sesión para comentar' };
-    if (!this.tema(temaId)) return { ok: false, error: 'El tema no existe' };
-    this.foro.comentar(temaId, contenido, yo);
-    return { ok: true };
+  comentar(temaId: number, contenido: string): Observable<Comentario> {
+    return this.foro.comentar(temaId, contenido.trim());
   }
 
-  editarComentario(comentario: Comentario, contenido: string): Resultado {
-    if (!this.puedeGestionar(comentario.autorId)) return { ok: false, error: 'Solo el autor o un administrador puede editarlo' };
-    this.foro.editarComentario(comentario.id, contenido);
-    return { ok: true };
+  editarComentario(id: number, contenido: string): Observable<Comentario> {
+    return this.foro.editarComentario(id, contenido.trim());
   }
 
-  eliminarComentario(comentario: Comentario): Resultado {
-    if (!this.puedeGestionar(comentario.autorId)) return { ok: false, error: 'Solo el autor o un administrador puede eliminarlo' };
-    this.moderacion.eliminarDeContenido('COMENTARIO', [comentario.id]);
-    this.foro.eliminarComentario(comentario.id);
-    return { ok: true };
+  eliminarComentario(id: number): Observable<void> {
+    return this.foro.eliminarComentario(id);
   }
 
   // ---- Moderación (solo ADMIN) ----
 
-  banear(tipo: TipoContenido, contenidoId: number, motivo: string): Resultado {
-    const yo = this.usuario();
-    if (!yo || yo.rol !== 'ADMIN') return { ok: false, error: 'Solo un administrador puede banear contenido' };
-    if (this.moderacion.buscarPorContenido(tipo, contenidoId)) return { ok: false, error: 'Ese contenido ya está baneado' };
-    const existe = tipo === 'TEMA'
-      ? this.temas().some((t) => t.id === contenidoId)
-      : this.comentarios().some((c) => c.id === contenidoId);
-    if (!existe) return { ok: false, error: 'El contenido no existe' };
-
-    if (tipo === 'TEMA') this.foro.cambiarEstadoTema(contenidoId, 'BANEADO');
-    else this.foro.cambiarEstadoComentario(contenidoId, 'BANEADO');
-    this.moderacion.registrar(tipo, contenidoId, motivo, yo.username);
-    return { ok: true };
+  banear(tipo: TipoContenido, contenidoId: number, motivo: string): Observable<Baneo> {
+    return this.moderacion.banear(tipo, contenidoId, motivo).pipe(tap(() => this.refrescarCategorias()));
   }
 
-  revertirBaneo(baneo: Baneo): Resultado {
-    if (!this.esAdmin()) return { ok: false, error: 'Solo un administrador puede revertir un baneo' };
-    if (baneo.tipo === 'TEMA') this.foro.cambiarEstadoTema(baneo.contenidoId, 'VISIBLE');
-    else this.foro.cambiarEstadoComentario(baneo.contenidoId, 'VISIBLE');
-    this.moderacion.eliminar(baneo.id);
-    return { ok: true };
+  revertirBaneo(id: number): Observable<void> {
+    return this.moderacion.revertir(id).pipe(tap(() => this.refrescarCategorias()));
   }
 
-  actualizarMotivo(baneo: Baneo, motivo: string): Resultado {
-    const yo = this.usuario();
-    if (!yo || yo.rol !== 'ADMIN') return { ok: false, error: 'Solo un administrador puede editar un baneo' };
-    this.moderacion.actualizarMotivo(baneo.id, motivo, yo.username);
-    return { ok: true };
+  actualizarMotivo(id: number, motivo: string): Observable<Baneo> {
+    return this.moderacion.actualizarMotivo(id, motivo);
   }
 
-  baneoDe(tipo: TipoContenido, contenidoId: number): Baneo | undefined {
-    return this.baneos().find((b) => b.tipo === tipo && b.contenidoId === contenidoId);
+  /** Baneos vigentes por "TIPO-id", para mostrar el motivo o revertirlos desde la página del tema. */
+  mapaDeBaneos(): Observable<Map<string, Baneo>> {
+    return this.moderacion.listar().pipe(map((lista) => new Map(lista.map((b) => [`${b.tipo}-${b.contenidoId}`, b]))));
   }
 
-  /** Texto corto para identificar el contenido baneado en la tabla de moderación. */
-  describir(baneo: Baneo): { texto: string; temaId?: number } {
-    if (baneo.tipo === 'TEMA') {
-      const t = this.temas().find((x) => x.id === baneo.contenidoId);
-      return t ? { texto: t.titulo, temaId: t.id } : { texto: '(tema eliminado)' };
-    }
-    const c = this.comentarios().find((x) => x.id === baneo.contenidoId);
-    return c ? { texto: c.contenido, temaId: c.temaId } : { texto: '(comentario eliminado)' };
+  /** Lista los baneos con el título del tema o el texto del comentario (el ADMIN sí puede leerlos). */
+  baneosDetallados(tipo: TipoContenido | ''): Observable<BaneoDetallado[]> {
+    return this.moderacion.listar(tipo).pipe(
+      switchMap((baneos) => (baneos.length ? forkJoin(baneos.map((b) => this.detallar(b))) : of([]))),
+    );
   }
 
-  restablecerDatos(): void {
-    this.auth.usuarios.restablecer();
-    this.foro.temas.restablecer();
-    this.foro.comentarios.restablecer();
-    this.moderacion.baneos.restablecer();
+  private detallar(b: Baneo): Observable<BaneoDetallado> {
+    const contenido$ = b.tipo === 'TEMA'
+      ? this.foro.tema(b.contenidoId).pipe(map((d) => ({ descripcion: d.tema.titulo, temaId: d.tema.id })))
+      : this.foro.comentario(b.contenidoId).pipe(map((c) => ({ descripcion: c.contenido, temaId: c.temaId })));
+    return contenido$.pipe(
+      map((datos) => ({ ...b, ...datos })),
+      catchError(() => of({ ...b, descripcion: `(${b.tipo === 'TEMA' ? 'tema' : 'comentario'} eliminado)` })),
+    );
+  }
+
+  // ---- Perfil y usuarios ----
+
+  actualizarPerfil(datos: { nombre: string; email: string }): Observable<Usuario> {
+    const yo = this.usuario()!;
+    return this.usuarios.actualizar(yo.id, { nombre: datos.nombre.trim(), email: datos.email.trim() })
+      .pipe(tap((u) => this.auth.actualizarUsuario(u)));
+  }
+
+  cambiarClave(actual: string, nueva: string): Observable<void> {
+    return this.usuarios.cambiarClave(this.usuario()!.id, actual, nueva);
+  }
+
+  eliminarMiCuenta(): Observable<void> {
+    return this.usuarios.eliminar(this.usuario()!.id).pipe(tap(() => this.auth.logout()));
+  }
+
+  listarUsuarios(texto: string, rol: Rol | ''): Observable<Usuario[]> {
+    return this.usuarios.listar(texto, rol);
+  }
+
+  crearUsuario(datos: { username: string; email: string; nombre: string; password: string; rol: Rol }): Observable<Usuario> {
+    return this.usuarios.crear(datos);
+  }
+
+  cambiarRol(u: Usuario, rol: Rol): Observable<Usuario> {
+    return this.usuarios.actualizar(u.id, { email: u.email, nombre: u.nombre, rol });
+  }
+
+  eliminarUsuario(id: number): Observable<void> {
+    return this.usuarios.eliminar(id);
+  }
+
+  /** Los totales por categoría cambian al publicar, eliminar o banear temas. */
+  private refrescarCategorias(): void {
+    this.cargarCategorias().subscribe({ error: () => undefined });
   }
 }

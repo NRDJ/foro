@@ -1,8 +1,9 @@
-@if (tema(); as t) {
+@if (detalle(); as d) {
+  @let t = d.tema;
   <nav aria-label="Ruta" class="mb-3">
     <ol class="breadcrumb">
       <li class="breadcrumb-item"><a routerLink="/">Inicio</a></li>
-      <li class="breadcrumb-item"><a [routerLink]="['/categorias', t.categoriaId]">{{ foro.nombreCategoria(t.categoriaId) }}</a></li>
+      <li class="breadcrumb-item"><a [routerLink]="['/categorias', t.categoriaId]">{{ t.categoriaNombre }}</a></li>
       <li class="breadcrumb-item active text-truncate" aria-current="page">{{ t.titulo }}</li>
     </ol>
   </nav>
@@ -21,7 +22,7 @@
           @if (t.estado === 'BANEADO') {
             <div class="alert alert-danger small mb-3">
               <i class="bi bi-slash-circle"></i> Tema baneado: solo los administradores lo ven.
-              Motivo: {{ foro.baneoDe('TEMA', t.id)?.motivo }}
+              Motivo: {{ baneoDe('TEMA', t.id)?.motivo }}
             </div>
           }
           <h1 class="h3">{{ t.titulo }}</h1>
@@ -53,15 +54,15 @@
       </article>
 
       <section aria-labelledby="titulo-comentarios">
-        <h2 id="titulo-comentarios" class="h5 mb-3"><i class="bi bi-chat-dots"></i> Comentarios ({{ foro.totalComentarios(t.id) }})</h2>
+        <h2 id="titulo-comentarios" class="h5 mb-3"><i class="bi bi-chat-dots"></i> Comentarios ({{ t.totalComentarios }})</h2>
 
-        @for (c of comentarios(); track c.id) {
+        @for (c of d.comentarios; track c.id) {
           <div class="card comentario mb-3" [class.contenido-baneado]="c.estado === 'BANEADO'">
             <div class="card-body">
               <div class="d-flex flex-wrap justify-content-between gap-2 small text-secondary mb-2">
                 <span><i class="bi bi-person-circle"></i> <strong>{{ c.autorUsername }}</strong> · {{ c.fechaCreacion | date: 'dd-MM-yyyy HH:mm' }}</span>
                 @if (c.estado === 'BANEADO') {
-                  <span class="badge text-bg-danger">Baneado: {{ foro.baneoDe('COMENTARIO', c.id)?.motivo }}</span>
+                  <span class="badge text-bg-danger">Baneado: {{ baneoDe('COMENTARIO', c.id)?.motivo }}</span>
                 }
               </div>
 
@@ -152,7 +153,9 @@
       </div>
     </form>
   </ng-template>
-} @else {
+} @else if (aviso(); as a) {
+  <div class="alert alert-danger" role="alert">{{ a.texto }}</div>
+} @else if (noEncontrado()) {
   <div class="text-center py-5">
     <i class="bi bi-question-circle icono-grande text-secondary"></i>
     <h1 class="h4 mt-2">El tema no existe o fue retirado por moderación</h1>

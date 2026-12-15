@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ErrorCampo } from '../../components/error-campo';
 import { AuthService } from '../../services/auth.service';
+import { mensajeDeError } from '../../services/errores';
 
 @Component({
   selector: 'app-login',
@@ -15,9 +16,10 @@ export class Login {
   private readonly ruta = inject(ActivatedRoute);
 
   protected readonly error = signal('');
+  protected readonly enviando = signal(false);
   protected readonly verClave = signal(false);
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    usuario: ['', [Validators.required, Validators.maxLength(120)]],
+    usuario: ['', [Validators.required, Validators.maxLength(50)]],
     password: ['', [Validators.required, Validators.maxLength(72)]],
   });
 
@@ -28,14 +30,18 @@ export class Login {
       return;
     }
     const { usuario, password } = this.form.getRawValue();
-    const r = this.auth.login(usuario, password);
-    if (!r.ok) {
-      this.error.set(r.error);
-      return;
-    }
-    const volver = this.ruta.snapshot.queryParamMap.get('volver');
-    // Solo rutas internas: evita redirigir a otro sitio.
-    this.router.navigateByUrl(volver?.startsWith('/') && !volver.startsWith('//') ? volver : '/');
+    this.enviando.set(true);
+    this.auth.login(usuario, password).subscribe({
+      next: () => {
+        const volver = this.ruta.snapshot.queryParamMap.get('volver');
+        // Solo rutas internas: evita redirigir a otro sitio.
+        void this.router.navigateByUrl(volver?.startsWith('/') && !volver.startsWith('//') ? volver : '/');
+      },
+      error: (e) => {
+        this.error.set(mensajeDeError(e));
+        this.enviando.set(false);
+      },
+    });
   }
 
   /** Atajo para la demostración: completa el formulario con un usuario de prueba. */

@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -82,16 +83,17 @@ class UsuariosIntegrationTest {
         mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content("""
                         {"username":"a","email":"malo","password":"corta","nombre":""}"""))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detalles.length()").value(4));
+                // usuario, correo, largo de la clave y sus reglas, nombre
+                .andExpect(jsonPath("$.detalles.length()").value(5));
     }
 
     @Test
-    void claveQueSuperaLos72BytesDevuelve400() throws Exception {
-        String clave = "ñ".repeat(40);
-        mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(
-                        "{\"username\":\"largo\",\"email\":\"largo@foro.cl\",\"password\":\"" + clave + "\",\"nombre\":\"L\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.mensaje").value("La contraseña es demasiado larga"));
+    void laClaveDebeCumplirLasReglasDeSeguridad() throws Exception {
+        for (String clave : new String[]{"sinmayuscula1!", "SINMINUSCULA1!", "SinNumero!!", "SinEspecial12", "Con espacio1!", "Demasiado-Larga-2026!!"}) {
+            mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(
+                            "{\"username\":\"nuevo\",\"email\":\"nuevo@foro.cl\",\"password\":\"" + clave + "\",\"nombre\":\"N\"}"))
+                    .andExpect(status().isBadRequest());
+        }
     }
 
     @Test
@@ -152,10 +154,10 @@ class UsuariosIntegrationTest {
     void cambioDeClavePermiteEntrarConLaNueva() throws Exception {
         mvc.perform(put("/api/usuarios/" + comun.getId()).header(HttpHeaders.AUTHORIZATION, token("comun"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"comun@foro.cl\",\"nombre\":\"Comun\",\"password\":\"NuevaClave2026\"}"))
+                        .content("{\"email\":\"comun@foro.cl\",\"nombre\":\"Comun\",\"password\":\"NuevaClave2026!\"}"))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"comun\",\"password\":\"NuevaClave2026\"}"))
+                        .content("{\"username\":\"comun\",\"password\":\"NuevaClave2026!\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -210,5 +212,70 @@ class UsuariosIntegrationTest {
         mvc.perform(options("/api/auth/login").header("Origin", "http://malicioso.example")
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isForbidden());
+    }
+
+    private String recuperar(String email) throws Exception {
+        String cuerpo = mvc.perform(post("/api/auth/recuperar").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\"}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        var codigo = mapper.readTree(cuerpo).get("codigoSimulado");
+        return codigo == null ? null : codigo.asText();
+    }
+
+    private void restablecer(String codigo, String nueva, int esperado) throws Exception {
+        mvc.perform(post("/api/auth/restablecer").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"comun@foro.cl\",\"codigo\":\"" + codigo + "\",\"nueva\":\"" + nueva + "\"}"))
+                .andExpect(status().is(esperado));
+    }
+
+    @Test
+    void recuperarContrasenaConCodigo() throws Exception {
+        assertThat(recuperar("no-existe@foro.cl")).isNull();
+        String codigo = recuperar("COMUN@foro.cl");
+        assertThat(codigo).matches("\\d{6}");
+        assertThat(repository.findByUsername("comun").orElseThrow().getRecuperacionHash()).isNotEqualTo(codigo);
+
+        String incorrecto = codigo.equals("000000") ? "111111" : "000000";
+        restablecer(incorrecto, "Recuperada2026!", 400);
+        restablecer(codigo, "debil", 400);
+        restablecer(codigo, "Recuperada2026!", 204);
+        restablecer(codigo, "OtraClave2026!", 400);
+
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"comun\",\"password\":\"Recuperada2026!\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void elCodigoSeAnulaTrasCincoIntentosFallidos() throws Exception {
+        String codigo = recuperar("comun@foro.cl");
+        String incorrecto = codigo.equals("000000") ? "111111" : "000000";
+        for (int i = 0; i < 5; i++) {
+            restablecer(incorrecto, "Recuperada2026!", 400);
+        }
+        restablecer(codigo, "Recuperada2026!", 400);
+    }
+
+    @Test
+    void cambiarContrasenaExigeLaActualYSoloAlTitular() throws Exception {
+        String t = token("comun");
+        String ruta = "/api/usuarios/" + comun.getId() + "/password";
+        mvc.perform(put(ruta).header(HttpHeaders.AUTHORIZATION, t).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actual\":\"incorrecta\",\"nueva\":\"Cambiada2026!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("La contraseña actual no es correcta"));
+        mvc.perform(put(ruta).header(HttpHeaders.AUTHORIZATION, t).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actual\":\"Clave2026!\",\"nueva\":\"Clave2026!\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(ruta).header(HttpHeaders.AUTHORIZATION, token("admin")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actual\":\"Clave2026!\",\"nueva\":\"Cambiada2026!\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(ruta).header(HttpHeaders.AUTHORIZATION, t).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actual\":\"Clave2026!\",\"nueva\":\"Cambiada2026!\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"comun\",\"password\":\"Cambiada2026!\"}"))
+                .andExpect(status().isOk());
     }
 }

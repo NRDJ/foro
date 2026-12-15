@@ -1,76 +1,56 @@
-import { Injectable } from '@angular/core';
-import { CATEGORIAS, COMENTARIOS_INICIALES, TEMAS_INICIALES } from '../data/datos-iniciales';
-import { Categoria, Comentario, EstadoContenido, Tema, UsuarioSesion } from '../models/modelos';
-import { Coleccion } from './coleccion';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { Categoria, Comentario, DatosTema, FiltroTemas, Pagina, Tema, TemaDetalle } from '../models/modelos';
 
-/** Temas y comentarios del foro (equivale a ms-foros). Singleton por providedIn 'root'. */
+/** Categorías, temas y comentarios de ms-foros. */
 @Injectable({ providedIn: 'root' })
 export class ForoService {
-  readonly categorias: readonly Categoria[] = CATEGORIAS;
-  readonly temas = new Coleccion<Tema>('agora.temas', TEMAS_INICIALES);
-  readonly comentarios = new Coleccion<Comentario>('agora.comentarios', COMENTARIOS_INICIALES);
+  private readonly http = inject(HttpClient);
+  private readonly api = environment.apiForos;
 
-  categoria(id: number): Categoria | undefined {
-    return this.categorias.find((c) => c.id === id);
+  categorias(): Observable<Categoria[]> {
+    return this.http.get<Categoria[]>(`${this.api}/categorias`);
   }
 
-  publicarTema(datos: { titulo: string; contenido: string; categoriaId: number }, autor: UsuarioSesion): Tema {
-    const ahora = new Date().toISOString();
-    const tema: Tema = {
-      id: this.temas.siguienteId(),
-      titulo: datos.titulo.trim(),
-      contenido: datos.contenido.trim(),
-      categoriaId: datos.categoriaId,
-      autorId: autor.id,
-      autorUsername: autor.username,
-      estado: 'VISIBLE',
-      fechaCreacion: ahora,
-      fechaActualizacion: ahora,
-    };
-    this.temas.agregar(tema);
-    return tema;
+  buscarTemas(filtro: FiltroTemas, pagina: number, tamano: number): Observable<Pagina<Tema>> {
+    let params = new HttpParams().set('page', pagina).set('size', tamano);
+    if (filtro.texto?.trim()) params = params.set('q', filtro.texto.trim());
+    if (filtro.categoriaId) params = params.set('categoriaId', filtro.categoriaId);
+    if (filtro.autorId) params = params.set('autorId', filtro.autorId);
+    return this.http.get<Pagina<Tema>>(`${this.api}/temas`, { params });
   }
 
-  editarTema(id: number, datos: { titulo: string; contenido: string; categoriaId: number }): void {
-    this.temas.actualizar(id, {
-      titulo: datos.titulo.trim(),
-      contenido: datos.contenido.trim(),
-      categoriaId: datos.categoriaId,
-      fechaActualizacion: new Date().toISOString(),
-    });
+  tema(id: number): Observable<TemaDetalle> {
+    return this.http.get<TemaDetalle>(`${this.api}/temas/${id}`);
   }
 
-  /** Igual que en Oracle (ON DELETE CASCADE): al eliminar un tema se eliminan sus comentarios. */
-  eliminarTema(id: number): void {
-    this.comentarios.eliminarDonde((c) => c.temaId === id);
-    this.temas.eliminarDonde((t) => t.id === id);
+  publicarTema(datos: DatosTema): Observable<Tema> {
+    return this.http.post<Tema>(`${this.api}/temas`, datos);
   }
 
-  comentar(temaId: number, contenido: string, autor: UsuarioSesion): void {
-    this.comentarios.agregar({
-      id: this.comentarios.siguienteId(),
-      temaId,
-      contenido: contenido.trim(),
-      autorId: autor.id,
-      autorUsername: autor.username,
-      estado: 'VISIBLE',
-      fechaCreacion: new Date().toISOString(),
-    });
+  editarTema(id: number, datos: DatosTema): Observable<Tema> {
+    return this.http.put<Tema>(`${this.api}/temas/${id}`, datos);
   }
 
-  editarComentario(id: number, contenido: string): void {
-    this.comentarios.actualizar(id, { contenido: contenido.trim() });
+  eliminarTema(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/temas/${id}`);
   }
 
-  eliminarComentario(id: number): void {
-    this.comentarios.eliminarDonde((c) => c.id === id);
+  comentar(temaId: number, contenido: string): Observable<Comentario> {
+    return this.http.post<Comentario>(`${this.api}/temas/${temaId}/comentarios`, { contenido });
   }
 
-  cambiarEstadoTema(id: number, estado: EstadoContenido): void {
-    this.temas.actualizar(id, { estado });
+  comentario(id: number): Observable<Comentario> {
+    return this.http.get<Comentario>(`${this.api}/comentarios/${id}`);
   }
 
-  cambiarEstadoComentario(id: number, estado: EstadoContenido): void {
-    this.comentarios.actualizar(id, { estado });
+  editarComentario(id: number, contenido: string): Observable<Comentario> {
+    return this.http.put<Comentario>(`${this.api}/comentarios/${id}`, { contenido });
+  }
+
+  eliminarComentario(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/comentarios/${id}`);
   }
 }

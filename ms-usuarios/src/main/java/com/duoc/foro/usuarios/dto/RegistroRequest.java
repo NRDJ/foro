@@ -17,7 +17,8 @@ public record RegistroRequest(
         String email,
 
         @NotBlank(message = "La contraseña es obligatoria")
-        @Size(min = 8, max = 72, message = "La contraseña debe tener entre 8 y 72 caracteres")
+        @Size(min = ReglasClave.MINIMO, max = ReglasClave.MAXIMO, message = ReglasClave.MENSAJE_LARGO)
+        @Pattern(regexp = ReglasClave.PATRON, message = ReglasClave.MENSAJE_PATRON)
         String password,
 
         @NotBlank(message = "El nombre es obligatorio")
