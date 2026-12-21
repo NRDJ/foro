@@ -13,7 +13,7 @@
 
     <groupId>com.duoc.foro</groupId>
     <artifactId>ms-foros</artifactId>
-    <version>3.0.1</version>
+    <version>4.0.0</version>
     <name>ms-foros</name>
     <description>Busqueda, visualizacion, publicacion y comentarios de temas del foro</description>
 

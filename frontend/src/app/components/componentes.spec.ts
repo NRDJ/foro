@@ -105,6 +105,20 @@ describe('Componentes compartidos', () => {
     expect(texto(f)).not.toContain('Moderación');
   });
 
+  it('PiePagina invita a registrarse solo sin sesión', () => {
+    const visitante = TestBed.createComponent(PiePagina);
+    visitante.detectChanges();
+    expect(texto(visitante)).toContain('Únete');
+
+    TestBed.resetTestingModule();
+    iniciarSesion(CAMILA);
+    TestBed.configureTestingModule({ providers: proveedores() });
+    const conSesion = TestBed.createComponent(PiePagina);
+    conSesion.detectChanges();
+    expect(texto(conSesion)).toContain('Mi perfil');
+    expect(texto(conSesion)).not.toContain('Únete');
+  });
+
   it('PiePagina, NoEncontrado y App se dibujan', () => {
     const pie = TestBed.createComponent(PiePagina);
     pie.detectChanges();
