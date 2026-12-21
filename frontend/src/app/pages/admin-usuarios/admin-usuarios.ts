@@ -22,6 +22,7 @@ export class AdminUsuarios implements OnInit {
 
   protected readonly lista = signal<Usuario[]>([]);
   protected readonly creando = signal(false);
+  protected readonly enviando = signal(false);
   protected readonly aviso = signal<{ tipo: 'success' | 'danger'; texto: string } | null>(null);
   private texto = '';
   private rol: Rol | '' = '';
@@ -53,20 +54,30 @@ export class AdminUsuarios implements OnInit {
     });
   }
 
+  /** El administrador no cambia su propio rol ni se elimina desde la tabla: su cuenta se gestiona en Mi perfil. */
+  protected esMiCuenta(u: Usuario): boolean {
+    return u.id === this.foro.usuario()?.id;
+  }
+
   crear(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
     const datos = this.form.getRawValue();
+    this.enviando.set(true);
     this.foro.crearUsuario(datos).subscribe({
       next: (u) => {
         this.mostrar(true, `Usuario ${u.username} creado con rol ${u.rol}.`);
+        this.enviando.set(false);
         this.form.reset();
         this.creando.set(false);
         this.cargar();
       },
-      error: (e) => this.mostrar(false, mensajeDeError(e)),
+      error: (e) => {
+        this.enviando.set(false);
+        this.mostrar(false, mensajeDeError(e));
+      },
     });
   }
 
