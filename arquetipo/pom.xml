@@ -2,7 +2,7 @@
 <!-- Arquetipo Maven de los microservicios del foro.
      Instalar:  mvn -f arquetipo/pom.xml install
      Generar:   mvn archetype:generate -DarchetypeGroupId=com.duoc.foro -DarchetypeArtifactId=foro-microservicio-archetype
-                -DarchetypeVersion=1.0.0 -DartifactId=ms-ejemplo -Dpackage=com.duoc.foro.ejemplo
+                -DarchetypeVersion=1.1.0 -DartifactId=ms-ejemplo -Dpackage=com.duoc.foro.ejemplo
                 -DprefijoClase=MsEjemplo -Dpuerto=8090 "-Ddescripcion=Microservicio de ejemplo" -DinteractiveMode=false -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -11,13 +11,15 @@
 
     <groupId>com.duoc.foro</groupId>
     <artifactId>foro-microservicio-archetype</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <packaging>maven-archetype</packaging>
     <name>Arquetipo de microservicio del foro</name>
     <description>Plantilla Spring Boot con capas, seguridad JWT, errores JSON, Oracle, pruebas con H2 y Dockerfile</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Son plantillas con variables ${...}, no código compilable: no se analizan en SonarQube -->
+        <sonar.skip>true</sonar.skip>
     </properties>
 
     <build>
