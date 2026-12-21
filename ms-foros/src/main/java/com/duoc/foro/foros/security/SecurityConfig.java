@@ -23,6 +23,9 @@ import java.nio.charset.StandardCharsets;
 @Configuration
 public class SecurityConfig {
 
+    // CSRF no aplica: la API no usa cookies ni sesión; el token JWT viaja en el encabezado Authorization,
+    // que otro sitio web no puede enviar en nombre del usuario.
+    @SuppressWarnings("java:S4502")
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, ErroresSeguridadJson errores) throws Exception {
         return http
