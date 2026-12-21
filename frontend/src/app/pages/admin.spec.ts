@@ -34,9 +34,17 @@ describe('Páginas de administración', () => {
       expect(c.totalComentarios()).toBe(1);
 
       c.filtrar('COMENTARIO');
-      const req = esperar('GET', `${API.apiModeracion}/baneos`);
-      expect(req.request.params.get('tipo')).toBe('COMENTARIO');
-      req.flush([]);
+      f.detectChanges();
+      expect(f.nativeElement.textContent).toContain('Ofensivo');
+      expect(f.nativeElement.textContent).not.toContain('Gana dinero fácil');
+      // Los indicadores no cambian con el filtro
+      expect(c.total()).toBe(2);
+      expect(c.totalTemas()).toBe(1);
+    });
+
+    it('indica cuando no hay contenido baneado', () => {
+      const { f } = abrir();
+      esperar('GET', `${API.apiModeracion}/baneos`).flush([]);
       f.detectChanges();
       expect(f.nativeElement.textContent).toContain('No hay contenido baneado');
     });
@@ -95,6 +103,9 @@ describe('Páginas de administración', () => {
       listar().flush([ADMIN, CAMILA]);
       f.detectChanges();
       expect(f.nativeElement.textContent).toContain('camila.rojas');
+      // El administrador no puede quitarse el rol ni eliminarse desde la tabla
+      expect(f.nativeElement.querySelector('#rol-1').disabled).toBeTrue();
+      expect(f.nativeElement.querySelector('#rol-2').disabled).toBeFalse();
 
       c.filtrar('cam', 'USUARIO');
       const filtro = listar();

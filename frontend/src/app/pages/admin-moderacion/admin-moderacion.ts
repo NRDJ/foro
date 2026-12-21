@@ -17,13 +17,16 @@ import { sinSoloEspacios } from '../../validators/validadores';
 export class AdminModeracion implements OnInit {
   protected readonly foro = inject(ForoFacade);
   protected readonly filtro = signal<TipoContenido | ''>('');
-  protected readonly baneos = signal<BaneoDetallado[]>([]);
+  private readonly todos = signal<BaneoDetallado[]>([]);
+  /** Lo que se muestra en la tabla; los indicadores siempre cuentan todos los baneos. */
+  protected readonly baneos = computed(() => this.todos().filter((b) => !this.filtro() || b.tipo === this.filtro()));
   protected readonly cargando = signal(false);
   protected readonly editando = signal<number | null>(null);
   protected readonly aviso = signal<{ tipo: 'info' | 'danger'; texto: string } | null>(null);
 
-  protected readonly totalTemas = computed(() => this.baneos().filter((b) => b.tipo === 'TEMA').length);
-  protected readonly totalComentarios = computed(() => this.baneos().filter((b) => b.tipo === 'COMENTARIO').length);
+  protected readonly total = computed(() => this.todos().length);
+  protected readonly totalTemas = computed(() => this.todos().filter((b) => b.tipo === 'TEMA').length);
+  protected readonly totalComentarios = computed(() => this.todos().filter((b) => b.tipo === 'COMENTARIO').length);
 
   protected readonly formMotivo = inject(FormBuilder).nonNullable.group({
     motivo: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(255), sinSoloEspacios()]],
@@ -35,14 +38,13 @@ export class AdminModeracion implements OnInit {
 
   filtrar(tipo: string): void {
     this.filtro.set(tipo as TipoContenido | '');
-    this.cargar();
   }
 
   cargar(): void {
     this.cargando.set(true);
-    this.foro.baneosDetallados(this.filtro()).subscribe({
+    this.foro.baneosDetallados('').subscribe({
       next: (lista) => {
-        this.baneos.set(lista);
+        this.todos.set(lista);
         this.cargando.set(false);
       },
       error: (e) => {

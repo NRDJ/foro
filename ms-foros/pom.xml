@@ -13,12 +13,13 @@
 
     <groupId>com.duoc.foro</groupId>
     <artifactId>ms-foros</artifactId>
-    <version>3.0.1</version>
+    <version>4.0.0</version>
     <name>ms-foros</name>
     <description>Busqueda, visualizacion, publicacion y comentarios de temas del foro</description>
 
     <properties>
         <java.version>21</java.version>
+        <cobertura.minima>0.80</cobertura.minima>
     </properties>
 
     <dependencies>
@@ -99,6 +100,45 @@
                         </exclude>
                     </excludes>
                 </configuration>
+            </plugin>
+            <!-- Cobertura: "mvn verify" genera target/site/jacoco y falla si las líneas cubiertas bajan del mínimo -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.13</version>
+                <executions>
+                    <execution>
+                        <id>preparar</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>reporte</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>umbral</id>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <minimum>${cobertura.minima}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

@@ -28,6 +28,7 @@ export class TemaDetalle implements OnInit {
   protected readonly aviso = signal<{ tipo: 'success' | 'danger'; texto: string } | null>(null);
 
   /** Comentario que se está editando, y tema o comentario que se está baneando. */
+  protected readonly enviando = signal(false);
   protected readonly editando = signal<number | null>(null);
   protected readonly baneando = signal<{ tipo: TipoContenido; id: number } | null>(null);
 
@@ -123,18 +124,26 @@ export class TemaDetalle implements OnInit {
     const baneo = this.baneoDe(tipo, id);
     if (baneo) {
       this.ejecutar(this.foro.revertirBaneo(baneo.id), 'Contenido restaurado: vuelve a ser visible.');
+    } else {
+      this.aviso.set({ tipo: 'danger', texto: 'No se encontró el registro del baneo. Recarga la página e inténtalo otra vez.' });
     }
   }
 
   /** Ejecuta una acción contra la API, muestra el resultado y vuelve a cargar el tema. */
   private ejecutar(accion: Observable<unknown>, exito: string, despues?: () => void): void {
+    if (this.enviando()) return; // evita duplicar la acción con un doble clic
+    this.enviando.set(true);
     accion.subscribe({
       next: () => {
+        this.enviando.set(false);
         this.aviso.set({ tipo: 'success', texto: exito });
         despues?.();
         this.cargar();
       },
-      error: (e) => this.aviso.set({ tipo: 'danger', texto: mensajeDeError(e) }),
+      error: (e) => {
+        this.enviando.set(false);
+        this.aviso.set({ tipo: 'danger', texto: mensajeDeError(e) });
+      },
     });
   }
 }

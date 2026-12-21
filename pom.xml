@@ -7,9 +7,20 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.duoc.foro</groupId>
     <artifactId>foro-en-linea</artifactId>
-    <version>3.0.1</version>
+    <version>4.0.0</version>
     <packaging>pom</packaging>
     <name>Sistema de Foros en Linea</name>
+
+    <!-- SonarQube local (http://localhost:9000). El token se entrega por variable de entorno, nunca aquí:
+           $env:SONAR_TOKEN = "..."
+           mvn verify org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar -->
+    <properties>
+        <sonar.host.url>http://localhost:9000</sonar.host.url>
+        <sonar.projectKey>foro-backend</sonar.projectKey>
+        <sonar.projectName>Ágora - Microservicios Spring Boot</sonar.projectName>
+        <!-- Las clases *Application solo arrancan Spring: no llevan pruebas propias -->
+        <sonar.coverage.exclusions>**/*Application.java</sonar.coverage.exclusions>
+    </properties>
 
     <modules>
         <module>arquetipo</module>

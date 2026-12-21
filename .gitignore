@@ -1,4 +1,5 @@
 target/
+.sonar/
 *.class
 *.log
 .idea/

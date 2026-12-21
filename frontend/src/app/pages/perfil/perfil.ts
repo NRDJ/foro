@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
 import { ErrorCampo } from '../../components/error-campo';
 import { RequisitosPassword } from '../../components/requisitos-password';
 import { TarjetaTema } from '../../components/tarjeta-tema';
@@ -26,6 +27,7 @@ export class Perfil implements OnInit {
 
   protected readonly usuario = this.foro.usuario;
   protected readonly misTemas = signal<Tema[]>([]);
+  protected readonly enviando = signal(false);
   protected readonly avisoDatos = signal<Aviso>(null);
   protected readonly avisoClave = signal<Aviso>(null);
 
@@ -59,7 +61,8 @@ export class Perfil implements OnInit {
       this.formDatos.markAllAsTouched();
       return;
     }
-    this.foro.actualizarPerfil(this.formDatos.getRawValue()).subscribe({
+    this.enviando.set(true);
+    this.foro.actualizarPerfil(this.formDatos.getRawValue()).pipe(finalize(() => this.enviando.set(false))).subscribe({
       next: () => {
         this.avisoDatos.set({ tipo: 'success', texto: 'Tus datos se actualizaron.' });
         this.formDatos.markAsPristine();
@@ -75,7 +78,8 @@ export class Perfil implements OnInit {
       return;
     }
     const { actual, password } = this.formClave.getRawValue();
-    this.foro.cambiarClave(actual, password).subscribe({
+    this.enviando.set(true);
+    this.foro.cambiarClave(actual, password).pipe(finalize(() => this.enviando.set(false))).subscribe({
       next: () => {
         this.avisoClave.set({ tipo: 'success', texto: 'Tu contraseña se cambió.' });
         this.formClave.reset();

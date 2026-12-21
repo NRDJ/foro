@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../services/auth.service';
 
 @Component({
   selector: 'app-pie-pagina',
@@ -14,11 +15,17 @@ import { RouterLink } from '@angular/router';
           </div>
           <div class="col-12 col-md-6 text-md-end small">
             <a routerLink="/" class="me-3">Inicio</a>
-            <a routerLink="/registro">Únete</a>
+            @if (auth.actual()) {
+              <a routerLink="/perfil">Mi perfil</a>
+            } @else {
+              <a routerLink="/registro">Únete</a>
+            }
           </div>
         </div>
       </div>
     </footer>
   `,
 })
-export class PiePagina {}
+export class PiePagina {
+  protected readonly auth = inject(AuthService);
+}

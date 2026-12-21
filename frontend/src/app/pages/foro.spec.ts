@@ -151,6 +151,7 @@ describe('Páginas del foro', () => {
       c.comentar();
       c.formComentario.setValue({ contenido: 'Nuevo aporte' });
       c.comentar();
+      c.comentar(); // doble clic: se envía una sola solicitud
       esperar('POST', `${API.apiForos}/temas/1/comentarios`).flush(comentario());
       recargar();
       expect(c.aviso().texto).toBe('Comentario publicado.');
@@ -211,6 +212,7 @@ describe('Páginas del foro', () => {
       responderError(esperar('GET', `${API.apiModeracion}/baneos`), 500);
       expect(c.aviso().texto).toContain('restaurado');
       c.restaurar('TEMA', 999);
+      expect(c.aviso().texto).toContain('No se encontró el registro del baneo');
 
       c.abrirBaneo('COMENTARIO', 10);
       f.detectChanges();
