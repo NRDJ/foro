@@ -85,9 +85,7 @@ public class TemaServiceImpl implements TemaService {
     public TemaResponse actualizar(Long id, TemaRequest r, UsuarioActual actual) {
         Tema tema = buscarAccesible(id, actual.esAdmin());
         actual.exigirAutorOAdmin(tema.getAutorId());
-        tema.setTitulo(r.titulo().trim());
-        tema.setContenido(r.contenido().trim());
-        tema.setCategoria(buscarCategoria(r.categoriaId()));
+        tema.editar(r.titulo().trim(), r.contenido().trim(), buscarCategoria(r.categoriaId()));
         Tema guardado = repository.saveAndFlush(tema);
         log.info("Tema {} actualizado por {}", id, actual.username());
         return TemaResponse.desde(guardado, comentarioRepository.countByTemaIdAndEstado(id, EstadoContenido.VISIBLE));
