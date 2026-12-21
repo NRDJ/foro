@@ -33,7 +33,7 @@
                      [class.is-invalid]="formDatos.controls.email.invalid && formDatos.controls.email.touched" />
               <app-error-campo [control]="formDatos.controls.email" patron="Ingresa un correo válido, por ejemplo nombre@dominio.cl" />
             </div>
-            <button class="btn btn-primary" type="submit">Guardar cambios</button>
+            <button class="btn btn-primary" type="submit" [disabled]="enviando()">Guardar cambios</button>
           </form>
         </div>
       </div>
@@ -68,7 +68,7 @@
                 <div class="invalid-feedback d-block">Las contraseñas no coinciden</div>
               }
             </div>
-            <button class="btn btn-primary" type="submit">Cambiar contraseña</button>
+            <button class="btn btn-primary" type="submit" [disabled]="enviando()">Cambiar contraseña</button>
           </form>
         </div>
       </div>

@@ -48,7 +48,7 @@
           </select>
         </div>
         <div class="col-12 col-lg-4 d-flex align-items-end">
-          <button class="btn btn-primary w-100" type="submit">Crear usuario</button>
+          <button class="btn btn-primary w-100" type="submit" [disabled]="enviando()">Crear usuario</button>
         </div>
       </div>
     </div>
@@ -86,19 +86,21 @@
         <tr>
           <td>
             <strong>{{ u.username }}</strong>
+            @if (esMiCuenta(u)) { <span class="badge text-bg-light border ms-1">Tú</span> }
             <div class="small text-secondary">{{ u.nombre }}</div>
+            <div class="small text-secondary d-md-none text-break">{{ u.email }}</div>
           </td>
           <td class="d-none d-md-table-cell">{{ u.email }}</td>
           <td class="d-none d-lg-table-cell">{{ u.fechaCreacion | date: 'dd-MM-yyyy' }}</td>
           <td>
             <label class="visually-hidden" [for]="'rol-' + u.id">Rol de {{ u.username }}</label>
-            <select #sel [id]="'rol-' + u.id" class="form-select form-select-sm w-auto" [value]="u.rol" (change)="cambiarRol(u, sel.value, sel)">
+            <select #sel [id]="'rol-' + u.id" class="form-select form-select-sm w-auto" [value]="u.rol" [disabled]="esMiCuenta(u)" (change)="cambiarRol(u, sel.value, sel)">
               <option value="USUARIO">USUARIO</option>
               <option value="ADMIN">ADMIN</option>
             </select>
           </td>
           <td class="text-end">
-            <button class="btn btn-outline-danger btn-sm" type="button" (click)="eliminar(u)" [attr.aria-label]="'Eliminar ' + u.username">
+            <button class="btn btn-outline-danger btn-sm" type="button" [disabled]="esMiCuenta(u)" (click)="eliminar(u)" [attr.aria-label]="'Eliminar ' + u.username">
               <i class="bi bi-trash"></i>
             </button>
           </td>

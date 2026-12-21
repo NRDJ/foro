@@ -73,7 +73,7 @@
                             [class.is-invalid]="formEdicion.controls.contenido.invalid && formEdicion.controls.contenido.touched"></textarea>
                   <app-error-campo [control]="formEdicion.controls.contenido" />
                   <div class="d-flex gap-2 mt-2">
-                    <button class="btn btn-primary btn-sm" type="submit">Guardar</button>
+                    <button class="btn btn-primary btn-sm" type="submit" [disabled]="enviando()">Guardar</button>
                     <button class="btn btn-outline-secondary btn-sm" type="button" (click)="editando.set(null)">Cancelar</button>
                   </div>
                 </form>
@@ -113,7 +113,7 @@
                   <app-error-campo [control]="formComentario.controls.contenido" />
                   <span class="form-text ms-auto">{{ formComentario.controls.contenido.value.length }}/1000</span>
                 </div>
-                <button class="btn btn-primary mt-2" type="submit"><i class="bi bi-send"></i> Comentar</button>
+                <button class="btn btn-primary mt-2" type="submit" [disabled]="enviando()"><i class="bi bi-send"></i> Comentar</button>
               </div>
             </form>
           }
@@ -148,7 +148,7 @@
              [class.is-invalid]="formBaneo.controls.motivo.invalid && formBaneo.controls.motivo.touched" />
       <app-error-campo [control]="formBaneo.controls.motivo" />
       <div class="d-flex gap-2 mt-2">
-        <button class="btn btn-danger btn-sm" type="submit">Confirmar baneo</button>
+        <button class="btn btn-danger btn-sm" type="submit" [disabled]="enviando()">Confirmar baneo</button>
         <button class="btn btn-outline-secondary btn-sm" type="button" (click)="baneando.set(null)">Cancelar</button>
       </div>
     </form>

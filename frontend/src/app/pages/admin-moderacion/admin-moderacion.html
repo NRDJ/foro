@@ -5,7 +5,7 @@
 
 <div class="row g-3 mb-4">
   <div class="col-12 col-sm-4">
-    <div class="card indicador"><div class="card-body"><span class="valor">{{ baneos().length }}</span><span>Baneos vigentes</span></div></div>
+    <div class="card indicador"><div class="card-body"><span class="valor">{{ total() }}</span><span>Baneos vigentes</span></div></div>
   </div>
   <div class="col-6 col-sm-4">
     <div class="card indicador"><div class="card-body"><span class="valor">{{ totalTemas() }}</span><span>Temas baneados</span></div></div>
@@ -51,29 +51,33 @@
             @if (b.temaId) { <a [routerLink]="['/temas', b.temaId]">{{ b.descripcion }}</a> } @else { {{ b.descripcion }} }
             <div class="d-md-none small text-secondary">{{ b.motivo }}</div>
           </td>
-          <td class="d-none d-md-table-cell">
-            @if (editando() === b.id) {
-              <form [formGroup]="formMotivo" (ngSubmit)="guardar(b)" novalidate class="d-flex flex-column gap-1">
-                <label class="visually-hidden" [for]="'motivo-' + b.id">Motivo</label>
+          <td class="d-none d-md-table-cell">{{ b.motivo }}</td>
+          <td class="d-none d-lg-table-cell">{{ b.moderadorUsername }}</td>
+          <td class="d-none d-lg-table-cell">{{ b.fechaCreacion | date: 'dd-MM-yyyy' }}</td>
+          <td class="text-end text-nowrap">
+            <button class="btn btn-outline-primary btn-sm" type="button" (click)="editar(b)" aria-label="Editar motivo"><i class="bi bi-pencil"></i></button>
+            <button class="btn btn-success btn-sm ms-1" type="button" (click)="revertir(b)" aria-label="Revertir baneo">
+              <i class="bi bi-arrow-counterclockwise"></i> <span class="d-none d-sm-inline">Revertir</span>
+            </button>
+          </td>
+        </tr>
+        @if (editando() === b.id) {
+          <!-- Fila completa: el motivo también se puede editar cómodamente en móvil -->
+          <tr>
+            <td colspan="6">
+              <form [formGroup]="formMotivo" (ngSubmit)="guardar(b)" novalidate class="col-12 col-md-8 col-lg-6 px-0">
+                <label class="form-label small mb-1" [for]="'motivo-' + b.id">Motivo del baneo</label>
                 <input [id]="'motivo-' + b.id" class="form-control form-control-sm" formControlName="motivo" required minlength="5" maxlength="255"
                        [class.is-invalid]="formMotivo.controls.motivo.invalid && formMotivo.controls.motivo.touched" />
                 <app-error-campo [control]="formMotivo.controls.motivo" />
-                <div class="d-flex gap-1">
+                <div class="d-flex gap-2 mt-2">
                   <button class="btn btn-primary btn-sm" type="submit">Guardar</button>
                   <button class="btn btn-outline-secondary btn-sm" type="button" (click)="editando.set(null)">Cancelar</button>
                 </div>
               </form>
-            } @else {
-              {{ b.motivo }}
-            }
-          </td>
-          <td class="d-none d-lg-table-cell">{{ b.moderadorUsername }}</td>
-          <td class="d-none d-lg-table-cell">{{ b.fechaCreacion | date: 'dd-MM-yyyy' }}</td>
-          <td class="text-end text-nowrap">
-            <button class="btn btn-outline-primary btn-sm d-none d-md-inline-block" type="button" (click)="editar(b)" aria-label="Editar motivo"><i class="bi bi-pencil"></i></button>
-            <button class="btn btn-success btn-sm ms-1" type="button" (click)="revertir(b)"><i class="bi bi-arrow-counterclockwise"></i> Revertir</button>
-          </td>
-        </tr>
+            </td>
+          </tr>
+        }
       } @empty {
         <tr><td colspan="6" class="text-center text-secondary py-4">{{ cargando() ? 'Cargando…' : 'No hay contenido baneado.' }}</td></tr>
       }
