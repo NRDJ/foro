@@ -11,7 +11,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -19,6 +18,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 @Entity
 @Table(name = "TEMAS")
@@ -64,8 +64,17 @@ public class Tema {
         fechaActualizacion = fechaCreacion;
     }
 
-    @PreUpdate
-    void alActualizar() {
+    /** Solo una edición real mueve la fecha de actualización; banear o restaurar el tema no cuenta como edición. */
+    public void editar(String nuevoTitulo, String nuevoContenido, Categoria nuevaCategoria) {
+        boolean cambia = !Objects.equals(titulo, nuevoTitulo)
+                || !Objects.equals(contenido, nuevoContenido)
+                || !Objects.equals(categoria.getId(), nuevaCategoria.getId());
+        if (!cambia) {
+            return;
+        }
+        titulo = nuevoTitulo;
+        contenido = nuevoContenido;
+        categoria = nuevaCategoria;
         fechaActualizacion = LocalDateTime.now();
     }
 }
