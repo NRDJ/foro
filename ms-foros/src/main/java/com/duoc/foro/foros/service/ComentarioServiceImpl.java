@@ -59,7 +59,7 @@ public class ComentarioServiceImpl implements ComentarioService {
     public ComentarioResponse actualizar(Long id, ComentarioRequest r, UsuarioActual actual) {
         Comentario comentario = buscarAccesible(id, actual.esAdmin());
         actual.exigirAutorOAdmin(comentario.getAutorId());
-        comentario.setContenido(r.contenido().trim());
+        comentario.editar(r.contenido().trim());
         Comentario guardado = repository.saveAndFlush(comentario);
         log.info("Comentario {} actualizado por {}", id, actual.username());
         return ComentarioResponse.desde(guardado);

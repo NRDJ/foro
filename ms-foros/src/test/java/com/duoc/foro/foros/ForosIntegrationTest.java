@@ -322,4 +322,32 @@ class ForosIntegrationTest {
         mvc.perform(get("/api/comentarios/" + malo).header(HttpHeaders.AUTHORIZATION, admin))
                 .andExpect(jsonPath("$.estado").value("BANEADO"));
     }
+
+    private void comprobarEditado(String ruta, boolean editado) throws Exception {
+        String cuerpo = mvc.perform(get(ruta).header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String base = ruta.startsWith("/api/temas") ? "$.tema." : "$.";
+        String creado = com.jayway.jsonpath.JsonPath.read(cuerpo, base + "fechaCreacion");
+        String actualizado = com.jayway.jsonpath.JsonPath.read(cuerpo, base + "fechaActualizacion");
+        org.junit.jupiter.api.Assertions.assertEquals(editado, !creado.equals(actualizado), ruta);
+    }
+
+    @Test
+    void banearYRestaurarNoCuentaComoEdicion() throws Exception {
+        long tema = publicar("Tema", camila);
+        long comentario = comentar(tema, diego);
+        for (String ruta : new String[]{"/api/temas/" + tema, "/api/comentarios/" + comentario}) {
+            cambiarEstado(ruta + "/estado", "BANEADO", admin, 200);
+            comprobarEditado(ruta, false);
+            cambiarEstado(ruta + "/estado", "VISIBLE", admin, 200);
+            comprobarEditado(ruta, false);
+        }
+
+        mvc.perform(put("/api/temas/" + tema).header(HttpHeaders.AUTHORIZATION, camila)
+                .contentType(MediaType.APPLICATION_JSON).content(json("Otro título"))).andExpect(status().isOk());
+        comprobarEditado("/api/temas/" + tema, true);
+        mvc.perform(put("/api/comentarios/" + comentario).header(HttpHeaders.AUTHORIZATION, diego)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"contenido\":\"Texto corregido\"}")).andExpect(status().isOk());
+        comprobarEditado("/api/comentarios/" + comentario, true);
+    }
 }
